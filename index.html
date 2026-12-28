@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>イベント料理アーカイブ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: #f8f5f0;
+      color: #2c2421;
+    }
+    .font-mincho {
+      font-family: 'Shippori Mincho', serif;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .menu-animate {
+      animation: fadeIn 0.16s ease forwards;
+    }
+  </style>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#7a1622">
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+  <!-- Top Bar -->
+  <header class="h-12 bg-[#231d1b] border-b-2 border-[#d4af37] px-3 sm:px-4 flex items-center justify-between flex-shrink-0 z-40 shadow-md">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="text-base">🦈</span>
+      <h1 id="currentTitle" class="font-mincho text-sm sm:text-base font-bold text-[#f3d286] truncate tracking-wide">
+        イベント料理アーカイブ
+      </h1>
+    </div>
+
+    <!-- Hamburger Menu Button (三) -->
+    <div class="relative">
+      <button id="menuBtn" onclick="toggleMenu(event)" aria-label="メニュー"
+        class="w-9 h-9 rounded-lg bg-[#8c2323] hover:bg-[#a32b2b] text-[#f3d286] border border-[#d4af37]/70 flex flex-col items-center justify-center gap-1 transition cursor-pointer">
+        <span class="w-4 h-0.5 bg-[#f3d286] rounded-full"></span>
+        <span class="w-4 h-0.5 bg-[#f3d286] rounded-full"></span>
+        <span class="w-4 h-0.5 bg-[#f3d286] rounded-full"></span>
+      </button>
+
+      <!-- Dropdown Menu -->
+      <div id="dropdownMenu" class="hidden menu-animate absolute right-0 mt-2 w-72 bg-[#fdfaf5] border-2 border-[#8c2323] rounded-2xl shadow-2xl overflow-hidden z-50">
+        <div class="bg-[#8c2323] text-[#f3d286] px-4 py-2 text-xs font-bold tracking-wider flex items-center justify-between">
+          <span>保存済みイベント</span>
+          <button onclick="openAddModal()" class="px-2 py-0.5 rounded-md bg-[#231d1b] hover:bg-black text-[#f3d286] border border-[#d4af37]/60 text-[11px] font-bold cursor-pointer">
+            ＋ 追加
+          </button>
+        </div>
+
+        <!-- Event List -->
+        <div id="eventList" class="max-h-64 overflow-y-auto divide-y divide-[#eee5d8]">
+          <!-- Rendered by JS -->
+        </div>
+
+        <!-- Backup / Restore -->
+        <div class="bg-[#f3ede2] p-3 border-t border-[#dcd0c0] space-y-2">
+          <p class="text-[10px] font-bold text-[#665a54] uppercase tracking-wider">バックアップ／引き継ぎ（JSON）</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="exportJson()" class="py-1.5 px-2 rounded-lg bg-white hover:bg-[#fdfaf5] border border-[#dcd0c0] text-[11px] font-bold text-[#2c2421] transition cursor-pointer">
+              JSON保存
+            </button>
+            <label class="py-1.5 px-2 rounded-lg bg-white hover:bg-[#fdfaf5] border border-[#dcd0c0] text-[11px] font-bold text-[#2c2421] text-center transition cursor-pointer">
+              JSON読込
+              <input type="file" accept=".json,application/json" onchange="importJson(event)" class="hidden">
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content (iframe) -->
+  <main class="flex-1 relative bg-[#f8f5f0]">
+    <iframe id="pageFrame" class="w-full h-full border-0 bg-[#f8f5f0]" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"></iframe>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#f8f5f0]">
+      <div class="max-w-sm bg-white border-2 border-[#e0d6c8] rounded-2xl p-6 shadow-md">
+        <p class="text-3xl mb-3">🍽️</p>
+        <h2 class="font-mincho text-lg font-bold text-[#8c2323] mb-2">まだイベントがありません</h2>
+        <p class="text-xs text-[#665a54] leading-relaxed mb-5">
+          右上の「<strong>三</strong>」メニュー →「<strong>＋ 追加</strong>」から、<br>
+          タイトルとHTMLを貼り付けて保存できます。
+        </p>
+        <button onclick="openAddModal()" class="w-full py-2.5 rounded-xl bg-[#8c2323] hover:bg-[#701a1a] text-[#f3d286] font-bold text-sm transition shadow-md cursor-pointer">
+          ＋ 最初のイベントを追加する
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Add / Edit Event Modal -->
+  <div id="eventModal" class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-black/65 backdrop-blur-sm" onclick="closeModalOnBackdrop(event)">
+    <div class="bg-[#f8f5f0] border-4 border-[#8c2323] rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
+      <div class="bg-[#8c2323] text-[#f3d286] px-5 py-3 flex items-center justify-between border-b-2 border-[#d4af37]">
+        <h2 id="modalTitle" class="font-mincho text-base font-bold">新規イベントを追加</h2>
+        <button onclick="closeEventModal()" class="text-[#f3d286] hover:opacity-75 text-lg font-bold cursor-pointer">×</button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div>
+          <label for="inputEventTitle" class="block text-xs font-bold text-[#665a54] mb-1">イベント名（例：2026 おせち）</label>
+          <input id="inputEventTitle" type="text" placeholder="2026 おせち🦈"
+            class="w-full px-3 py-2 rounded-xl border border-[#dcd0c0] bg-white text-sm focus:outline-none focus:border-[#8c2323]">
+        </div>
+
+        <div>
+          <label for="inputEventHtml" class="block text-xs font-bold text-[#665a54] mb-1">HTMLコード（丸ごとコピペ）</label>
+          <textarea id="inputEventHtml" rows="9" placeholder="<!DOCTYPE html> から </html> までを貼り付け..."
+            class="w-full px-3 py-2 rounded-xl border border-[#dcd0c0] bg-white text-xs font-mono focus:outline-none focus:border-[#8c2323]"></textarea>
+        </div>
+
+        <div class="flex gap-2.5 pt-1">
+          <button onclick="saveEvent()" class="flex-1 py-2.5 rounded-xl bg-[#8c2323] hover:bg-[#701a1a] text-[#f3d286] font-bold text-sm transition shadow-md cursor-pointer">
+            反映して保存
+          </button>
+          <button onclick="closeEventModal()" class="flex-1 py-2.5 rounded-xl bg-white hover:bg-[#fdfaf5] border border-[#dcd0c0] text-[#5c4e48] font-bold text-sm transition cursor-pointer">
+            キャンセル
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-[#231d1b] text-[#f3d286] border border-[#d4af37] px-5 py-2 rounded-full text-xs font-bold shadow-xl">
+    保存しました
+  </div>
+
+  <script>
+    const STORAGE_EVENTS_KEY = 'event_hub_pages_v1';
+    const STORAGE_LAST_ID_KEY = 'event_hub_last_id_v1';
+
+    let editingEventId = null;
+
+    function loadEvents() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_EVENTS_KEY)) || [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveEvents(events) {
+      localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(events));
+    }
+
+    function getLastEventId() {
+      return localStorage.getItem(STORAGE_LAST_ID_KEY);
+    }
+
+    function setLastEventId(id) {
+      if (id) {
+        localStorage.setItem(STORAGE_LAST_ID_KEY, id);
+      } else {
+        localStorage.removeItem(STORAGE_LAST_ID_KEY);
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 2000);
+    }
+
+    // --- Menu ---
+    function toggleMenu(e) {
+      e.stopPropagation();
+      const menu = document.getElementById('dropdownMenu');
+      const isHidden = menu.classList.contains('hidden');
+      if (isHidden) renderMenuList();
+      menu.classList.toggle('hidden');
+    }
+
+    function closeMenu() {
+      document.getElementById('dropdownMenu').classList.add('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('dropdownMenu');
+      const btn = document.getElementById('menuBtn');
+      if (!menu.contains(e.target) && !btn.contains(e.target)) {
+        closeMenu();
+      }
+    });
+
+    function renderMenuList() {
+      const listEl = document.getElementById('eventList');
+      const events = loadEvents();
+      const lastId = getLastEventId();
+
+      if (events.length === 0) {
+        listEl.innerHTML = `<p class="p-4 text-xs text-center text-[#8a7d76]">まだ登録がありません</p>`;
+        return;
+      }
+
+      listEl.innerHTML = events.map(ev => {
+        const isCurrent = ev.id === lastId;
+        return `
+          <div class="flex items-center justify-between px-3.5 py-2.5 hover:bg-[#f3ede2] transition ${isCurrent ? 'bg-[#fdf2e9]' : ''}">
+            <button onclick="openEvent('${ev.id}')" class="flex-1 text-left min-w-0 pr-2 cursor-pointer">
+              <div class="text-xs font-bold text-[#2c2421] truncate flex items-center gap-1.5">
+                ${isCurrent ? '<span class="w-1.5 h-1.5 rounded-full bg-[#8c2323] flex-shrink-0"></span>' : ''}
+                <span class="truncate">${escapeHtml(ev.title)}</span>
+              </div>
+              <div class="text-[10px] text-[#8a7d76] mt-0.5">${ev.updatedAt || ''}</div>
+            </button>
+            <div class="flex items-center gap-1 flex-shrink-0">
+              <button onclick="openEditModal('${ev.id}')" class="px-1.5 py-0.5 rounded bg-white border border-[#dcd0c0] hover:border-[#8c2323] text-[10px] text-[#5c4e48] cursor-pointer">編集</button>
+              <button onclick="deleteEvent('${ev.id}')" class="px-1.5 py-0.5 rounded bg-white border border-[#dcd0c0] hover:border-red-600 text-[10px] text-red-700 cursor-pointer">削除</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // --- Display Event ---
+    function openEvent(id) {
+      const events = loadEvents();
+      const target = events.find(ev => ev.id === id);
+      const frame = document.getElementById('pageFrame');
+      const empty = document.getElementById('emptyState');
+      const titleEl = document.getElementById('currentTitle');
+
+      if (!target) {
+        frame.srcdoc = '';
+        empty.classList.remove('hidden');
+        titleEl.textContent = 'イベント料理アーカイブ';
+        return;
+      }
+
+      empty.classList.add('hidden');
+      titleEl.textContent = target.title;
+      frame.srcdoc = target.html;
+      setLastEventId(target.id);
+      closeMenu();
+    }
+
+    // --- Modal: Add / Edit ---
+    function openAddModal() {
+      editingEventId = null;
+      document.getElementById('modalTitle').textContent = '新規イベントを追加';
+      document.getElementById('inputEventTitle').value = '';
+      document.getElementById('inputEventHtml').value = '';
+      closeMenu();
+      const modal = document.getElementById('eventModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function openEditModal(id) {
+      const events = loadEvents();
+      const ev = events.find(x => x.id === id);
+      if (!ev) return;
+      editingEventId = id;
+      document.getElementById('modalTitle').textContent = 'イベントを編集';
+      document.getElementById('inputEventTitle').value = ev.title;
+      document.getElementById('inputEventHtml').value = ev.html;
+      closeMenu();
+      const modal = document.getElementById('eventModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEventModal() {
+      const modal = document.getElementById('eventModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function closeModalOnBackdrop(e) {
+      if (e.target.id === 'eventModal') closeEventModal();
+    }
+
+    function saveEvent() {
+      const title = document.getElementById('inputEventTitle').value.trim();
+      const html = document.getElementById('inputEventHtml').value.trim();
+
+      if (!title || !html) {
+        alert('イベント名とHTMLコードの両方を入力してください。');
+        return;
+      }
+
+      const events = loadEvents();
+      const nowStr = new Date().toLocaleDateString('ja-JP');
+
+      let targetId;
+      if (editingEventId) {
+        const idx = events.findIndex(x => x.id === editingEventId);
+        if (idx !== -1) {
+          events[idx].title = title;
+          events[idx].html = html;
+          events[idx].updatedAt = nowStr;
+          targetId = editingEventId;
+        }
+      } else {
+        targetId = 'ev_' + Date.now();
+        events.unshift({ id: targetId, title, html, updatedAt: nowStr });
+      }
+
+      try {
+        saveEvents(events);
+        closeEventModal();
+        openEvent(targetId);
+        showToast('反映して保存しました');
+      } catch (err) {
+        alert('保存容量を超えた可能性があります。不要なイベントを削除してからお試しください。');
+      }
+    }
+
+    function deleteEvent(id) {
+      const events = loadEvents();
+      const ev = events.find(x => x.id === id);
+      if (!ev) return;
+      if (!confirm(`「${ev.title}」を削除しますか？`)) return;
+
+      const updated = events.filter(x => x.id !== id);
+      saveEvents(updated);
+
+      if (getLastEventId() === id) {
+        if (updated.length > 0) {
+          openEvent(updated[0].id);
+        } else {
+          setLastEventId(null);
+          openEvent(null);
+        }
+      }
+      renderMenuList();
+      showToast('削除しました');
+    }
+
+    // --- JSON Export / Import ---
+    function exportJson() {
+      const data = {
+        exportedAt: new Date().toISOString(),
+        lastEventId: getLastEventId(),
+        events: loadEvents()
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `event_archive_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('JSONを書き出しました');
+    }
+
+    function importJson(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const events = Array.isArray(parsed) ? parsed : parsed.events;
+          if (!Array.isArray(events)) throw new Error('Invalid format');
+
+          saveEvents(events);
+          const nextId = (parsed.lastEventId && events.some(x => x.id === parsed.lastEventId))
+            ? parsed.lastEventId
+            : (events[0]?.id || null);
+          setLastEventId(nextId);
+          closeMenu();
+          openEvent(nextId);
+          showToast('JSONを読み込みました');
+        } catch (err) {
+          alert('JSONファイルの読み込みに失敗しました。');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // --- Init: Restore Last Opened Page ---
+    window.addEventListener('DOMContentLoaded', () => {
+      const events = loadEvents();
+      const lastId = getLastEventId();
+      if (lastId && events.some(ev => ev.id === lastId)) {
+        openEvent(lastId);
+      } else if (events.length > 0) {
+        openEvent(events[0].id);
+      } else {
+        openEvent(null);
+      }
+    });
+  </script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}</script>
+</body>
+</html>
